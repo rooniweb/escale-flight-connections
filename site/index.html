@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escale — prédire les correspondances manquées</title>
+<meta name="description" content="Escale repère, une à deux heures à l'avance, les passagers qui vont rater leur correspondance et prépare pour chacun un vol de remplacement et un message clair sur ses droits.">
+<meta property="og:title" content="Escale — prédire les correspondances manquées">
+<meta property="og:description" content="Plateforme de données et d'IA : Kafka, Delta Lake, Spark, Airflow, Snowflake, LightGBM et un agent LangGraph.">
+<meta property="og:image" content="assets/escale-card.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --concrete:#E8EBEE; --paper:#F6F7F8; --ink:#16212C; --slate:#4A5866;
+  --board:#22272E; --flap:#2C323A; --amber:#F2B33D; --signal:#FFC72C;
+  --runway:#2F5D8A; --alert:#E0583A; --ok:#5CB882;
+  --sans:"Overpass",system-ui,sans-serif; --mono:"Overpass Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--concrete);color:var(--ink);font:400 18px/1.6 var(--sans)}
+a{color:var(--runway);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--signal);outline-offset:3px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header.top{display:flex;justify-content:space-between;align-items:center;padding:20px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--ink);text-decoration:none}
+.brand svg{width:28px;height:28px}
+nav a{margin-left:22px;color:var(--ink);text-decoration:none;font-weight:600;font-size:16px}
+nav a:hover{text-decoration:underline}
+@media (max-width:640px){nav a:not(:last-child){display:none}}
+
+.hero{padding:40px 0 56px}
+.hero h1{font-weight:800;font-size:clamp(38px,6vw,68px);line-height:1.02;letter-spacing:-0.02em;margin:0 0 20px;max-width:15ch}
+.hero p.lede{font-size:21px;max-width:58ch;color:var(--slate);margin:0 0 36px}
+
+.board{overflow-x:auto;background:var(--board);border-radius:10px;padding:18px 18px 22px;color:var(--amber);font-family:var(--mono);box-shadow:0 0 0 6px #C9CED4}
+.board-head{display:flex;justify-content:space-between;align-items:baseline;color:var(--signal);font-weight:700;font-size:15px;padding:0 6px 12px;border-bottom:2px solid #3A414B;margin-bottom:10px}
+.board table{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:15px}
+.board th{color:#8E99A6;font-weight:500;text-align:left;padding:0 6px;font-size:13px}
+.board td{padding:0 6px}
+.cell{display:inline-flex;gap:2px}
+.cell span{display:inline-block;min-width:0.72em;text-align:center;background:var(--flap);border-radius:2px;padding:3px 1px;line-height:1.2}
+.row-risk .status span{color:var(--alert)}
+.row-ok .status span{color:var(--ok)}
+.board .note{margin:14px 6px 0;color:#8E99A6;font-size:13px;font-family:var(--sans)}
+@media (max-width:760px){.board .hide-sm{display:none}.board table{font-size:11px}.board{padding:14px 8px 18px}.board td,.board th{padding:0 3px}.cell{gap:1px}.cell span{min-width:0.66em}}
+
+section{padding:72px 0;border-top:1px solid #CBD1D7}
+section h2{font-weight:800;font-size:34px;line-height:1.15;margin:0 0 18px;max-width:22ch}
+section p{max-width:64ch}
+.split{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:start}
+@media (max-width:860px){.split{grid-template-columns:1fr}}
+figure.visual{margin:0;border-radius:10px;overflow:hidden;background:var(--runway);aspect-ratio:4/3}
+figure.visual img{width:100%;height:100%;object-fit:cover;display:block}
+
+ol.steps{list-style:none;counter-reset:s;padding:0;margin:28px 0 0;display:grid;gap:4px}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:56px 1fr;gap:16px;padding:18px 0;border-bottom:1px solid #CBD1D7}
+ol.steps li::before{content:counter(s);font:700 28px/1 var(--mono);color:var(--runway)}
+ol.steps strong{display:block;font-size:20px;margin-bottom:2px}
+ol.steps span{color:var(--slate)}
+
+.arch{background:var(--paper);border-radius:10px;padding:28px;margin-top:28px;overflow-x:auto}
+.arch svg{min-width:720px;width:100%;height:auto}
+
+.stack{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px;padding:0;list-style:none}
+.stack li{background:var(--paper);border:1px solid #CBD1D7;border-radius:6px;padding:6px 12px;font-size:16px}
+
+.timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:28px}
+@media (max-width:860px){.timeline{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.timeline{grid-template-columns:1fr}}
+.leg{border-top:4px solid #AEB6BF;padding-top:14px}
+.leg.now{border-top-color:var(--signal)}
+.leg h3{margin:0 0 4px;font-size:19px}
+.leg .when{font:500 14px var(--mono);color:var(--slate)}
+.leg p{font-size:16px;color:var(--slate);margin:8px 0 0}
+
+.facts{display:grid;grid-template-columns:repeat(2,1fr);gap:28px 48px;margin-top:24px}
+@media (max-width:700px){.facts{grid-template-columns:1fr}}
+.facts h3{margin:0 0 4px;font-size:19px}
+.facts p{margin:0;color:var(--slate);font-size:16px}
+
+footer{padding:48px 0 64px;border-top:1px solid #CBD1D7;color:var(--slate);font-size:16px}
+footer .links a{margin-right:20px;font-weight:600}
+
+@media (prefers-reduced-motion:no-preference){
+  .flip span{animation:flap .5s ease-out both}
+}
+@keyframes flap{0%{transform:rotateX(90deg);opacity:.3}100%{transform:rotateX(0);opacity:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#FFC72C"/><path d="M7 18l18-7-6 12-3-5z" fill="#16212C"/></svg>
+      Escale
+    </a>
+    <nav aria-label="Navigation principale">
+      <a href="#fonctionnement">Fonctionnement</a>
+      <a href="#feuille-de-route">Feuille de route</a>
+      <a href="https://github.com/rooniweb/escale-flight-connections">Code source</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Personne ne devrait apprendre au comptoir qu'il a raté son dernier vol.</h1>
+      <p class="lede">Escale repère, une à deux heures avant l'atterrissage, les passagers qui vont rater leur correspondance. Pour chacun, il prépare un vol de remplacement et un message clair sur ses droits, avant même que le passager ne quitte son siège.</p>
+
+      <div class="board" role="img" aria-label="Panneau des arrivées : le vol ES 214 en provenance de Paris arrive avec 85 minutes de retard ; la correspondance vers Halifax est d'abord signalée à risque, puis le passager est réacheminé sur le vol de 19 h 10.">
+        <div class="board-head"><span>Arrivées et correspondances</span><span id="clock">17:42</span></div>
+        <table aria-hidden="true">
+          <thead><tr><th>Vol</th><th class="hide-sm">Provenance</th><th class="hide-sm">Prévu</th><th>Correspondance</th><th>Statut</th></tr></thead>
+          <tbody>
+            <tr class="row-ok"><td data-t="ES 108"></td><td class="hide-sm" data-t="DAKAR"></td><td class="hide-sm" data-t="16:55"></td><td data-t="TORONTO"></td><td class="status" data-t="À L'HEURE"></td></tr>
+            <tr class="row-risk" id="hot"><td data-t="ES 214"></td><td class="hide-sm" data-t="PARIS"></td><td class="hide-sm" data-t="17:10"></td><td data-t="HALIFAX"></td><td class="status" data-t="À RISQUE +85"></td></tr>
+            <tr class="row-ok"><td data-t="ES 331"></td><td class="hide-sm" data-t="CHICAGO"></td><td class="hide-sm" data-t="17:25"></td><td data-t="QUÉBEC"></td><td class="status" data-t="À L'HEURE"></td></tr>
+          </tbody>
+        </table>
+        <p class="note">Scénario de démonstration. Vols fictifs, données passagers synthétiques.</p>
+      </div>
+    </div>
+
+    <section aria-labelledby="pourquoi">
+      <div class="split">
+        <div>
+          <h2 id="pourquoi">Une correspondance ratée, c'est un mariage manqué, un enterrement, une naissance.</h2>
+          <p>Quand un vol entrant prend du retard, la compagnie le sait souvent bien avant le passager. L'information existe : positions des avions, horaires prévus, météo des aéroports. Ce qui manque, c'est de la relier à temps à chaque personne en transit.</p>
+          <p>Escale assemble ces données en continu, calcule le risque pour chaque correspondance et transforme ce risque en une solution concrète. Pour la compagnie, c'est moins de réacheminements de dernière minute et moins d'indemnités. Pour le passager, c'est une mauvaise nouvelle annoncée tôt, avec une solution.</p>
+        </div>
+        <figure class="visual">
+          <img src="assets/escale-card.jpg" alt="Illustration d'un terminal d'aéroport au crépuscule, un avion en approche derrière les baies vitrées." onerror="this.closest('figure').remove()">
+        </figure>
+      </div>
+    </section>
+
+    <section id="fonctionnement" aria-labelledby="h-fonct">
+      <h2 id="h-fonct">Comment ça marche</h2>
+      <ol class="steps">
+        <li><div><strong>Absorber</strong><span>Positions des vols, horaires prévus et météo arrivent en continu dans Kafka.</span></div></li>
+        <li><div><strong>Fiabiliser</strong><span>Un lac de données en trois couches (brute, nettoyée, métier) applique contrats de schéma, dédoublonnage et contrôles de qualité.</span></div></li>
+        <li><div><strong>Prédire</strong><span>Un modèle LightGBM estime, pour chaque passager en transit, le risque de rater sa correspondance.</span></div></li>
+        <li><div><strong>Proposer</strong><span>Un agent IA cherche le meilleur vol de remplacement et rédige le message. L'indemnité est calculée par des règles fixes, jamais par le modèle de langage.</span></div></li>
+        <li><div><strong>Surveiller</strong><span>Le pipeline mesure sa propre santé : fraîcheur des données, latence, volumes, erreurs.</span></div></li>
+      </ol>
+
+      <div class="arch" aria-label="Schéma d'architecture">
+        <svg viewBox="0 0 900 200" role="img" aria-labelledby="arch-t">
+          <title id="arch-t">Sources, puis Kafka, puis lac Delta Lake en trois couches, puis Snowflake, modèle de risque, agent IA, et enfin API et tableau de bord.</title>
+          <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9" fill="none" stroke="#4A5866" stroke-width="1.6"/></marker></defs>
+          <g font-family="Overpass, sans-serif" font-size="15" fill="#16212C">
+            <rect x="10" y="60" width="130" height="80" rx="8" fill="#fff" stroke="#AEB6BF"/>
+            <text x="75" y="95" text-anchor="middle" font-weight="700">Sources</text>
+            <text x="75" y="116" text-anchor="middle" font-size="13" fill="#4A5866">vols, météo, passagers</text>
+            <rect x="180" y="60" width="110" height="80" rx="8" fill="#2F5D8A"/>
+            <text x="235" y="105" text-anchor="middle" font-weight="700" fill="#fff">Kafka</text>
+            <rect x="330" y="20" width="200" height="160" rx="10" fill="none" stroke="#2F5D8A" stroke-dasharray="5 5"/>
+            <text x="430" y="42" text-anchor="middle" font-size="13" fill="#2F5D8A">Delta Lake</text>
+            <rect x="350" y="56" width="160" height="30" rx="6" fill="#DDE6F0"/><text x="430" y="76" text-anchor="middle">Bronze</text>
+            <rect x="350" y="96" width="160" height="30" rx="6" fill="#C2D3E5"/><text x="430" y="116" text-anchor="middle">Silver</text>
+            <rect x="350" y="136" width="160" height="30" rx="6" fill="#FFC72C"/><text x="430" y="156" text-anchor="middle" font-weight="700">Gold</text>
+            <rect x="570" y="20" width="140" height="44" rx="8" fill="#fff" stroke="#AEB6BF"/><text x="640" y="47" text-anchor="middle">Snowflake</text>
+            <rect x="570" y="78" width="140" height="44" rx="8" fill="#fff" stroke="#AEB6BF"/><text x="640" y="105" text-anchor="middle">Modèle de risque</text>
+            <rect x="570" y="136" width="140" height="44" rx="8" fill="#fff" stroke="#AEB6BF"/><text x="640" y="163" text-anchor="middle">Agent IA</text>
+            <rect x="750" y="78" width="140" height="44" rx="8" fill="#16212C"/><text x="820" y="105" text-anchor="middle" fill="#FFC72C" font-weight="700">API et carte</text>
+          </g>
+          <g stroke="#4A5866" stroke-width="1.6" fill="none">
+            <path d="M140 100H176" marker-end="url(#a)"/>
+            <path d="M290 100H326" marker-end="url(#a)"/>
+            <path d="M510 151H540V42H566" marker-end="url(#a)"/>
+            <path d="M540 100H566" marker-end="url(#a)"/>
+            <path d="M640 122V132" marker-end="url(#a)"/>
+            <path d="M710 158H730V100H746" marker-end="url(#a)"/>
+          </g>
+        </svg>
+      </div>
+
+      <ul class="stack" aria-label="Technologies">
+        <li>Python</li><li>Apache Kafka</li><li>Delta Lake</li><li>PySpark</li><li>Apache Airflow</li><li>Snowflake</li><li>LightGBM</li><li>MLflow</li><li>LangGraph</li><li>FastAPI</li><li>Serveur MCP</li>
+      </ul>
+    </section>
+
+    <section id="feuille-de-route" aria-labelledby="h-route">
+      <h2 id="h-route">Feuille de route</h2>
+      <p>Le projet se construit en public, ticket par ticket, test d'abord.</p>
+      <div class="timeline">
+        <div class="leg now"><h3>Socle de données</h3><div class="when">Semaine 1, en cours</div><p>Kafka, couches Bronze et Silver, contrôles de qualité, rejeu d'une journée réelle.</p></div>
+        <div class="leg"><h3>Prédiction</h3><div class="when">Semaine 2</div><p>Couche Gold, chargement Snowflake, modèle LightGBM et résultats publiés.</p></div>
+        <div class="leg"><h3>Agent et démo</h3><div class="when">Semaine 3</div><p>Règles d'indemnisation testées, agent de réacheminement, API, tableau de bord.</p></div>
+        <div class="leg"><h3>En direct</h3><div class="when">Ensuite</div><p>Déploiement en nuage et suivi en temps réel de l'aéroport de Montréal.</p></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-donnees">
+      <h2 id="h-donnees">Ce qu'Escale utilise, et ce qu'il n'utilise pas</h2>
+      <div class="facts">
+        <div><h3>Vols réels, données publiques</h3><p>Historique des retards du Bureau of Transportation Statistics (États-Unis), positions OpenSky Network, météo aviationweather.gov.</p></div>
+        <div><h3>Passagers entièrement synthétiques</h3><p>Aucune donnée personnelle réelle. Les itinéraires sont générés pour la démonstration.</p></div>
+        <div><h3>Droits calculés par des règles</h3><p>Montants du Règlement sur la protection des passagers aériens (DORS/2019-150), figés par des tests. Ce n'est pas un avis juridique.</p></div>
+        <div><h3>Indépendant</h3><p>Projet personnel, sans lien avec une compagnie aérienne.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Conçu et développé par Arona Ben Cherif Diatta, ingénieur des données et IA, Dakar.</p>
+    <p class="links">
+      <a href="https://github.com/rooniweb/escale-flight-connections">Code source</a>
+      <a href="https://arona-diatta-ia.vercel.app/">Portfolio</a>
+      <a href="https://www.linkedin.com/in/arona-diatta-b76541140">LinkedIn</a>
+    </p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function paint(td, text, delay){
+    td.innerHTML = '';
+    const cell = document.createElement('span'); cell.className = 'cell' + (reduce ? '' : ' flip');
+    [...text].forEach((ch,i)=>{
+      const s = document.createElement('span');
+      s.textContent = ch === ' ' ? ' ' : ch;
+      if(!reduce) s.style.animationDelay = (delay + i*35) + 'ms';
+      cell.appendChild(s);
+    });
+    td.appendChild(cell);
+  }
+  document.querySelectorAll('.board td[data-t]').forEach((td,i)=>paint(td, td.dataset.t, i*60));
+  const hot = document.getElementById('hot');
+  setTimeout(()=>{
+    hot.classList.remove('row-risk'); hot.classList.add('row-ok');
+    paint(hot.querySelector('.status'), 'RÉACHEMINÉ 19:10', 0);
+    document.getElementById('clock').textContent = '17:43';
+  }, 3200);
+})();
+</script>
+</body>
+</html>
