@@ -4,6 +4,8 @@
 
 **Escale** est une plateforme de données et d'IA qui repère, 60 à 120 minutes à l'avance, les passagers qui vont rater leur correspondance, puis prépare pour chacun une solution : vol de remplacement et message clair sur ses droits.
 
+**Page du projet : https://escale-flight-connections-site.vercel.app/**
+
 Projet personnel de démonstration. Vols et météo : **données publiques réelles**. Passagers : **entièrement synthétiques**. Aucun lien avec une compagnie aérienne.
 
 ---
