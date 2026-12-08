@@ -8,6 +8,34 @@
 
 Projet personnel de démonstration. Vols et météo : **données publiques réelles**. Passagers : **entièrement synthétiques**. Aucun lien avec une compagnie aérienne.
 
+## État d'avancement
+
+Projet **en cours**. Ce README décrit l'architecture **cible** ; seul le **jalon 0 — noyau de domaine** est livré (ADR [0001](docs/adr/0001-noyau-de-domaine-avant-infrastructure.md)) :
+
+| Livré (code + tests) | Prévu |
+|---|---|
+| Contrats de données Pydantic (`quality/`) | Kafka, Delta Lake, Spark, Airflow, Snowflake |
+| MCT, marge, cible « correspondance manquée » (`ml/connections.py`) | Replay BTS, mode live |
+| Modèle de risque de **référence**, heuristique et non calibré (`ml/baseline.py`) | LightGBM + MLflow |
+| API FastAPI sur un scénario **synthétique** (`api/`) | Agent de réacheminement, règles RPPA, serveur MCP |
+| Générateur de journée de hub fictive (`synthetic/`) | Tableau de bord, observabilité |
+
+Au jalon 0, les **vols aussi sont fictifs** (transporteur fictif `XX`) en attendant le replay BTS, et les valeurs de MCT sont des hypothèses de démonstration (ADR [0002](docs/adr/0002-mct-table-injectable-valeurs-de-demo.md)). Aucune performance de modèle n'est revendiquée à ce stade.
+
+Documents : [PRD](docs/PRD.md) · [TRD](docs/TRD.md) · [glossaire](CONTEXT.md) · [ADR](docs/adr/)
+
+### Démarrage rapide
+
+```bash
+pip install -e ".[dev]"
+pytest -q                        # tests unitaires et d'API
+uvicorn api.main:app --reload    # puis http://127.0.0.1:8000/docs
+```
+
+```bash
+curl "http://127.0.0.1:8000/connections/at-risk?airport=YUL&min_level=eleve&limit=5"
+```
+
 ---
 
 ## 1. Ce que fait le système
@@ -196,8 +224,12 @@ escale-flight-connections/
 ├── api/                      # FastAPI
 ├── dashboard/                # Streamlit : carte, cas passagers, santé du pipeline
 ├── observability/            # métriques pipeline, configuration Phoenix
-└── tests/                    # tests unitaires (règles RPPA, contrats, idempotence)
+├── tests/                    # tests unitaires (règles RPPA, contrats, idempotence)
+├── docs/                     # PRD, TRD, ADR
+└── .scratch/                 # tickets (suivi local en markdown)
 ```
+
+Présents aujourd'hui : `quality/`, `synthetic/`, `ml/`, `api/`, `tests/`, `docs/`, `.scratch/`. Les autres dossiers sont prévus.
 
 ---
 
@@ -205,6 +237,7 @@ escale-flight-connections/
 
 | Semaine | Livrable | Critère de fin |
 |---|---|---|
+| **0 — Noyau de domaine** (livré) | Contrats, MCT, modèle de référence, API sur scénario synthétique | Tests verts en CI |
 | **1 — Socle données** | Kafka + producteurs replay et OpenSky, Bronze et Silver en Delta, contrôles qualité | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays |
 | **2 — Prédiction** | Gold, chargement Snowflake, modèle LightGBM, MLflow | Résultats PR-AUC publiés, y compris les limites |
 | **3 — Agent et vitrine** | Règles RPPA testées, agent LangGraph, API, serveur MCP, tableau de bord | Démo vidéo de 2 minutes, README final, page portfolio |
