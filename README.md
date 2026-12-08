@@ -226,3 +226,5 @@ escale-flight-connections/
 - aviationweather.gov : données METAR publiques.
 - AeroDataBox : offre gratuite limitée en unités ; usage parcimonieux (instantanés).
 - Règlement sur la protection des passagers aériens, DORS/2019-150.
+
+Le code de ce dépôt est publié sous licence [MIT](LICENSE).
