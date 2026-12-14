@@ -50,54 +50,9 @@ curl "http://127.0.0.1:8000/connections/at-risk?airport=YUL&min_level=eleve&limi
 
 ## 2. Architecture
 
-```mermaid
-flowchart LR
-  subgraph Sources
-    A1[OpenSky Network<br/>vols temps réel]
-    A2[AeroDataBox<br/>horaires prévus]
-    A3[aviationweather.gov<br/>METAR]
-    A4[BTS On-Time<br/>historique US]
-    A5[Générateur<br/>passagers synthétiques]
-  end
+![Architecture d'Escale](docs/schema-architecture.svg)
 
-  subgraph Ingestion
-    K[(Kafka<br/>topics *.raw)]
-    R[Replay producer<br/>journée historique accélérée]
-  end
-
-  subgraph Lakehouse["Lac de données — Delta Lake sur S3 / MinIO"]
-    B[Bronze<br/>brut, append-only]
-    S[Silver<br/>nettoyé, dédupliqué, contrats]
-    G[Gold<br/>tables métier]
-  end
-
-  subgraph Traitement
-    SS[Spark Structured Streaming]
-    AF[Airflow<br/>lots + orchestration]
-    Q[Contrôles qualité<br/>+ métadonnées]
-  end
-
-  subgraph Services
-    W[(Snowflake<br/>entrepôt)]
-    M[Modèle LightGBM<br/>MLflow]
-    AG[Agent LangGraph<br/>réacheminement]
-    RG[Moteur de règles<br/>RPPA]
-    API[API FastAPI<br/>+ serveur MCP]
-    D[Tableau de bord<br/>carte + santé pipeline]
-  end
-
-  A1 & A2 & A3 --> K
-  A4 --> R --> K
-  A5 --> K
-  K --> SS --> B --> S --> G
-  AF --> B
-  Q -.-> S
-  G --> W
-  G --> M --> AG
-  RG --> AG
-  AG --> API --> D
-  W --> D
-```
+<sub>Schéma modifiable : ouvrir <code>docs/schema-architecture.excalidraw</code> sur <a href="https://excalidraw.com">excalidraw.com</a>.</sub>
 
 ### Deux modes de fonctionnement
 
