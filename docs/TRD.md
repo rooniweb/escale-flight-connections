@@ -2,14 +2,14 @@
 
 Document d'exigences techniques. Produit : [`PRD.md`](PRD.md). Vocabulaire : [`CONTEXT.md`](../CONTEXT.md). Décisions : [`docs/adr/`](adr/).
 
-- Version : 0.1 — 2026-12-08
+- Version : 0.2 — 2026-12-16
 - Chaque section distingue ce qui est **livré** (code et tests dans ce dépôt) de ce qui est **prévu** (conception, pas encore de code).
 
 ---
 
 ## 1. Vue d'ensemble
 
-L'architecture cible est celle du [README](../README.md#2-architecture). Le jalon 0 en livre le cœur métier — contrats, MCT, modèle de référence, API — alimenté par un scénario synthétique au lieu du lac de données (ADR 0001).
+L'architecture cible est celle du [README](../README.md#2-architecture). Le jalon 0 en livre le cœur métier — contrats, MCT, modèle de référence, API — alimenté par un scénario synthétique au lieu du lac de données (ADR 0001). Le jalon 1 a commencé par le chargeur BTS (`ingestion/bts.py`, ADR 0003), pas encore branché sur Kafka ni sur l'API.
 
 ```mermaid
 flowchart LR
@@ -70,6 +70,7 @@ Légende : vert plein = livré ; gris pointillé = prévu.
 | Modèle de référence | `ml/baseline.py` | `assess()` → `RiskAssessment` (probabilité, niveau, raisons) | Livré |
 | Générateur synthétique | `synthetic/` | Journée de hub en vagues, retards en mélange, passagers sans données personnelles, scénario figé à `as_of` | Livré |
 | API | `api/main.py` | Endpoints §6, fabrique `create_app(scenario)` | Livré |
+| Chargeur BTS | `ingestion/bts.py` | Journée BTS On-Time → `FlightLeg` UTC + heures réelles (`BtsFlight`) ; lignes invalides en quarantaine avec motif | Livré (testé sur échantillon inventé ; pas encore exécuté sur un vrai fichier BTS) |
 | Producteurs Kafka | `ingestion/` | opensky, schedules, metar, replay | Prévu |
 | Jobs Spark | `streaming/` | Bronze, Silver | Prévu |
 | DAG Airflow | `batch/dags/` | BTS, Gold, chargement Snowflake | Prévu |
@@ -89,7 +90,26 @@ Légende : vert plein = livré ; gris pointillé = prévu.
 
 Déterminisme : même graine → même scénario → mêmes réponses API.
 
-### 3.2 Cible (prévu)
+### 3.2 Jalon 1 — chargeur BTS (livré, ADR 0003)
+
+`ingestion.bts.read_bts_csv(path, timezones, day=None)` (ou `parse_bts_rows` sur des lignes déjà lues) renvoie `BtsLoadResult(flights, quarantine)`.
+
+| Colonne BTS | Usage |
+|---|---|
+| `FlightDate` | date locale du départ prévu ; filtre `day` optionnel (les autres jours sont ignorés, pas mis en quarantaine) |
+| `IATA_CODE_Reporting_Airline`, `Flight_Number_Reporting_Airline` | `carrier`, `flight_number` |
+| `Origin`, `Dest` | codes IATA ; fuseau lu dans le référentiel `timezones` (IATA → IANA) injecté par l'appelant |
+| `CRSDepTime`, `CRSArrTime` | heures locales `hhmm` → UTC ; arrivée = première occurrence après le départ |
+| `DepDelay`, `ArrDelay` | heures réelles = prévues + retard (minutes, négatif si avance) |
+| `Cancelled`, `Diverted` | annulé : aucune heure réelle ; dérouté : pas d'heure réelle d'arrivée |
+
+- `flight_id` = `{carrier}{flight_number}-{FlightDate}-{Origin}-{Dest}` ; un second `flight_id` identique est mis en quarantaine comme doublon.
+- `data_origin = "bts"` ; les champs `estimated_*` du `FlightLeg` restent vides : les estimations au fil du temps relèvent du replay (prévu).
+- Quarantaine : `QuarantinedRow(line, reason, row)`, en mémoire ; motifs : champ manquant, date, heure, nombre ou indicateur illisible, aéroport sans fuseau, contrat `FlightLeg`, arrivée réelle antérieure ou égale au départ réel, doublon.
+- Un nom de fuseau IANA inconnu dans le référentiel lève `ValueError` (erreur de configuration, pas de ligne).
+- Les colonnes suivent la table « Reporting Carrier On-Time Performance (1987-present) » ; à vérifier sur un vrai fichier téléchargé avant le premier replay.
+
+### 3.3 Cible (prévu)
 
 Conforme au README §3 : topics Kafka `*.raw` avec enveloppe commune (`event_id` SHA-256 du contenu métier, `source`, `ingested_at`, `schema_version`) ; Bronze append-only partitionné par `source / date` ; Silver validé par les contrats de `quality/contracts.py`, dédoublonné par `event_id`, `MERGE` idempotent, UTC ; Gold `fact_flight_leg`, `fact_connection`, `fact_connection_risk`, `dim_airport`, `dim_carrier`, `pipeline_health`.
 
@@ -174,7 +194,7 @@ Lancement : `uvicorn api.main:app --reload` ; documentation OpenAPI sur `/docs`.
 
 ## 9. Tests
 
-- **Livré** : `pytest` — 40 tests unitaires et d'API (`tests/`) : contrats, MCT, cible, modèle de référence, générateur, endpoints. Intégration continue GitHub Actions (`.github/workflows/tests.yml`) sur Python 3.11 et 3.13.
+- **Livré** : `pytest` — 62 tests unitaires et d'API (`tests/`) : contrats, MCT, cible, modèle de référence, générateur, endpoints, chargeur BTS (conversion UTC, heure d'été, vols de nuit, heures réelles, quarantaine). Intégration continue GitHub Actions (`.github/workflows/tests.yml`) sur Python 3.11 et 3.13.
 - **Prévu** : tests d'idempotence (deux replays → zéro doublon) ; tests de contrat sur messages Kafka réels échantillonnés ; tests de non-régression du modèle (seuil minimal relatif à la référence) ; un test par montant RPPA ; tests de l'agent sur des cas figés.
 
 ## 10. Déploiement
@@ -194,3 +214,4 @@ Lancement : `uvicorn api.main:app --reload` ; documentation OpenAPI sur `/docs`.
 | Règles dupliquées entre Python et SQL/Spark | Résultats divergents | Noyau unique appelé par les jobs (ADR 0001) |
 | LLM qui invente un montant ou un vol | Information fausse au passager | Montants et vols issus des outils uniquement, validation de sortie |
 | Évolution du RPPA | Montants faux | Tests figeant chaque montant, revue à chaque mise à jour |
+| Colonnes BTS pas encore vérifiées sur un fichier réel | Lignes toutes en quarantaine (« champ manquant ») | Vérification sur un vrai fichier avant le premier replay ; motif explicite par ligne |

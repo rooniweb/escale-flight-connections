@@ -16,6 +16,8 @@ Glossaire du domaine. Les noms de code (tables, champs, fonctions) suivent ces t
 | **Marge** | `slack_minutes` | Départ (estimé, sinon prévu) du vol sortant − arrivée (estimée, sinon prévue) du vol entrant, en minutes. |
 | **Réserve** | `buffer_minutes` | Marge − MCT. Négative : la correspondance n'est plus réalisable selon les estimations actuelles. |
 | **Horizon** | `minutes_to_arrival` | Temps restant, à l'instant d'évaluation, avant l'arrivée estimée du vol entrant. |
+| **Heure réelle** | `actual_departure_utc`, `actual_arrival_utc` | Heure effective de départ ou d'arrivée, connue après coup (BTS : heure prévue + retard). Vérité terrain de la cible ; à ne pas confondre avec une heure **estimée**, connue à un instant donné. |
+| **Quarantaine** | `QuarantinedRow` (table `quarantine` prévue) | Ligne ou message rejeté par un contrôle, conservé avec son motif ; jamais chargé en Silver. |
 | **Correspondance manquée** | `is_connection_missed` | Cible du modèle : marge **réelle** strictement inférieure au MCT. |
 | **Risque de correspondance manquée** | `RiskAssessment`, `probability_missed`, `level` | Probabilité estimée qu'une correspondance soit manquée, et son niveau (`faible`, `moyen`, `eleve`). |
 | **Réacheminement** | `find_alternatives` (prévu) | Recherche d'un vol de remplacement vers la même destination finale, MCT respecté. |

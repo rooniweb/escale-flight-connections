@@ -2,8 +2,8 @@
 
 Document d'exigences produit. Vocabulaire : [`CONTEXT.md`](../CONTEXT.md). Architecture : [`TRD.md`](TRD.md).
 
-- Version : 0.1 — 2026-12-08
-- Statut du projet : **en cours**. Seul le jalon 0 est livré (voir §9). Tout le reste de ce document décrit le produit **visé**.
+- Version : 0.2 — 2026-12-16
+- Statut du projet : **en cours**. Le jalon 0 est livré ; le jalon 1 a commencé (chargeur BTS, voir §9). Tout le reste de ce document décrit le produit **visé**.
 - Nature : projet personnel de démonstration. Passagers entièrement synthétiques, aucune donnée de compagnie aérienne.
 
 ---
@@ -67,7 +67,7 @@ Repérer **60 à 120 minutes à l'avance** les correspondances susceptibles d'ê
 
 ## 6. Exigences (MoSCoW)
 
-Statut : **Livré** (jalon 0, testé) ou **Prévu**.
+Statut : **Livré** (testé), **En cours** (en partie livré) ou **Prévu**.
 
 ### Must have
 
@@ -79,7 +79,7 @@ Statut : **Livré** (jalon 0, testé) ou **Prévu**.
 | M4 | Score de risque par correspondance, avec niveau et raisons lisibles | Livré (modèle de référence heuristique) |
 | M5 | API : liste des correspondances à risque filtrable par aéroport et niveau ; détail par `pnr_id` ; évaluation ponctuelle | Livré (scénario synthétique en mémoire) |
 | M6 | Chaque réponse indique l'origine des données et la version du modèle | Livré |
-| M7 | Replay d'une journée BTS de bout en bout dans Kafka → Bronze → Silver, idempotent (zéro doublon après deux replays) | Prévu |
+| M7 | Replay d'une journée BTS de bout en bout dans Kafka → Bronze → Silver, idempotent (zéro doublon après deux replays) | En cours (conversion BTS → `FlightLeg` livrée ; Kafka, Bronze, Silver prévus) |
 | M8 | Modèle LightGBM entraîné et évalué sur découpage temporel, comparé au modèle de référence, résultats publiés avec leurs limites | Prévu |
 | M9 | Moteur de règles RPPA déterministe, chaque montant figé par un test | Prévu |
 | M10 | Recherche de réacheminement : même destination finale, MCT respecté | Prévu |
@@ -92,7 +92,7 @@ Statut : **Livré** (jalon 0, testé) ou **Prévu**.
 | S2 | Serveur MCP exposant les mêmes outils | Prévu |
 | S3 | Tableau de bord : carte, liste des cas, santé du pipeline | Prévu |
 | S4 | Vue agrégée par vol sortant pour le CCO | Prévu |
-| S5 | Quarantaine des messages rejetés avec motif, table `pipeline_metadata` | Prévu |
+| S5 | Quarantaine des messages rejetés avec motif, table `pipeline_metadata` | En cours (quarantaine en mémoire du chargeur BTS ; tables `quarantine` et `pipeline_metadata` prévues) |
 
 ### Could have
 
@@ -120,6 +120,13 @@ Statut : **Livré** (jalon 0, testé) ou **Prévu**.
 - `GET /connections/at-risk` renvoie des éléments triés par probabilité décroissante, tous au niveau demandé ou au-dessus, tous marqués `data_origin = synthetic`.
 - `GET /connections/{pnr_id}` renvoie 404 pour un identifiant inconnu ; `POST /risk/score` renvoie 422 pour des vols non connectés ou une heure sans fuseau.
 - Le générateur produit la même journée pour la même graine, et seulement des correspondances valides à la réservation.
+
+### Jalon 1 — chargeur BTS (livré — vérifié par `pytest` sur un échantillon inventé au format BTS)
+
+- Les heures locales `hhmm` sont converties en UTC avec le fuseau de chaque aéroport, heure d'été comprise ; `2400` vaut minuit en fin de journée.
+- L'arrivée prévue est la première occurrence de l'heure locale d'arrivée après le départ (vols de nuit, sauts courts vers l'ouest).
+- Heures réelles = heures prévues + retard ; un vol annulé n'a pas d'heure réelle, un vol dérouté n'a pas d'heure réelle d'arrivée.
+- Une ligne invalide (champ manquant, heure ou date illisible, aéroport sans fuseau, contrat `FlightLeg` non respecté, arrivée réelle avant le départ réel, doublon) part en quarantaine avec son numéro de ligne et son motif, sans interrompre le chargement.
 
 ### Jalons suivants (prévus)
 
@@ -149,7 +156,7 @@ Définies ici ; **aucune valeur n'est revendiquée** tant qu'elle n'a pas été 
 | Jalon | Contenu | Critère de fin | Statut |
 |---|---|---|---|
 | **0 — Noyau de domaine** | Contrats, MCT, marge, cible, modèle de référence, API sur scénario synthétique, générateur de journée fictive | Tests verts, ADR 0001 et 0002 | **Livré** (2026-12-08) |
-| **1 — Socle données** | Kafka, producteurs replay et OpenSky, Bronze et Silver Delta, contrôles qualité, quarantaine | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays | Prévu |
+| **1 — Socle données** | Kafka, producteurs replay et OpenSky, Bronze et Silver Delta, contrôles qualité, quarantaine | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays | **En cours** (chargeur BTS livré le 2026-12-16) |
 | **2 — Prédiction** | Gold, chargement Snowflake, features, LightGBM, MLflow, évaluation temporelle | PR-AUC publiée avec ses limites, comparaison au modèle de référence | Prévu |
 | **3 — Agent et vitrine** | Règles RPPA testées, réacheminement, agent LangGraph, serveur MCP, tableau de bord | Démonstration bout en bout sur un cas passager | Prévu |
 | **Ensuite** | Mode live, portage Databricks, déploiement en nuage | Pipeline en ligne qui accumule ses propres données | Prévu |

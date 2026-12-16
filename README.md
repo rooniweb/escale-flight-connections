@@ -10,17 +10,18 @@ Projet personnel de démonstration. Vols et météo : **données publiques réel
 
 ## État d'avancement
 
-Projet **en cours**. Ce README décrit l'architecture **cible** ; seul le **jalon 0 — noyau de domaine** est livré (ADR [0001](docs/adr/0001-noyau-de-domaine-avant-infrastructure.md)) :
+Projet **en cours**. Ce README décrit l'architecture **cible** ; le **jalon 0 — noyau de domaine** est livré (ADR [0001](docs/adr/0001-noyau-de-domaine-avant-infrastructure.md)) et le **jalon 1 — socle données** a commencé par le chargeur BTS (ADR [0003](docs/adr/0003-chargeur-bts-fuseaux-injectables-heures-reelles.md)) :
 
 | Livré (code + tests) | Prévu |
 |---|---|
 | Contrats de données Pydantic (`quality/`) | Kafka, Delta Lake, Spark, Airflow, Snowflake |
-| MCT, marge, cible « correspondance manquée » (`ml/connections.py`) | Replay BTS, mode live |
+| MCT, marge, cible « correspondance manquée » (`ml/connections.py`) | Replay BTS dans Kafka, mode live |
 | Modèle de risque de **référence**, heuristique et non calibré (`ml/baseline.py`) | LightGBM + MLflow |
 | API FastAPI sur un scénario **synthétique** (`api/`) | Agent de réacheminement, règles RPPA, serveur MCP |
 | Générateur de journée de hub fictive (`synthetic/`) | Tableau de bord, observabilité |
+| Conversion d'une journée BTS On-Time en `FlightLeg` UTC + heures réelles, quarantaine avec motif (`ingestion/bts.py`) | Référentiel des fuseaux et des aéroports américains |
 
-Au jalon 0, les **vols aussi sont fictifs** (transporteur fictif `XX`) en attendant le replay BTS, et les valeurs de MCT sont des hypothèses de démonstration (ADR [0002](docs/adr/0002-mct-table-injectable-valeurs-de-demo.md)). Aucune performance de modèle n'est revendiquée à ce stade.
+Les **vols servis par l'API sont encore fictifs** (transporteur fictif `XX`) : le chargeur BTS est testé sur un échantillon **inventé** au format BTS et n'a pas encore été exécuté sur un vrai fichier BTS. Les valeurs de MCT sont des hypothèses de démonstration (ADR [0002](docs/adr/0002-mct-table-injectable-valeurs-de-demo.md)). Aucune performance de modèle n'est revendiquée à ce stade.
 
 Documents : [PRD](docs/PRD.md) · [TRD](docs/TRD.md) · [glossaire](CONTEXT.md) · [ADR](docs/adr/)
 
@@ -34,6 +35,18 @@ uvicorn api.main:app --reload    # puis http://127.0.0.1:8000/docs
 
 ```bash
 curl "http://127.0.0.1:8000/connections/at-risk?airport=YUL&min_level=eleve&limit=5"
+```
+
+Chargeur BTS (fichier CSV « Reporting Carrier On-Time Performance » à télécharger soi-même ; fuseaux fournis par l'appelant) :
+
+```python
+from datetime import date
+from ingestion.bts import read_bts_csv
+
+result = read_bts_csv("bts.csv", timezones={"ATL": "America/New_York", "ORD": "America/Chicago"},
+                      day=date(2024, 1, 15))
+result.flights     # BtsFlight : leg (FlightLeg, horaires prévus en UTC) + heures réelles
+result.quarantine  # lignes rejetées : numéro de ligne, motif, contenu brut
 ```
 
 ---
@@ -168,7 +181,7 @@ Les outils sont exposés via **FastAPI** et un **serveur MCP**, utilisables par 
 ```
 escale-flight-connections/
 ├── docker-compose.yml        # Kafka, MinIO, Spark, Airflow, MLflow, API, dashboard
-├── ingestion/                # producteurs Kafka (opensky, schedules, metar, replay)
+├── ingestion/                # chargeur BTS ; producteurs Kafka (opensky, schedules, metar, replay)
 ├── synthetic/                # générateur de passagers et d'itinéraires
 ├── streaming/                # jobs Spark : bronze, silver
 ├── batch/dags/               # DAG Airflow : BTS, gold, chargement Snowflake
@@ -184,7 +197,7 @@ escale-flight-connections/
 └── .scratch/                 # tickets (suivi local en markdown)
 ```
 
-Présents aujourd'hui : `quality/`, `synthetic/`, `ml/`, `api/`, `tests/`, `docs/`, `.scratch/`. Les autres dossiers sont prévus.
+Présents aujourd'hui : `quality/`, `synthetic/`, `ml/`, `api/`, `ingestion/` (chargeur BTS seulement), `tests/`, `docs/`, `.scratch/`. Les autres dossiers sont prévus.
 
 ---
 
@@ -193,7 +206,7 @@ Présents aujourd'hui : `quality/`, `synthetic/`, `ml/`, `api/`, `tests/`, `docs
 | Semaine | Livrable | Critère de fin |
 |---|---|---|
 | **0 — Noyau de domaine** (livré) | Contrats, MCT, modèle de référence, API sur scénario synthétique | Tests verts en CI |
-| **1 — Socle données** | Kafka + producteurs replay et OpenSky, Bronze et Silver en Delta, contrôles qualité | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays |
+| **1 — Socle données** (en cours : chargeur BTS → `FlightLeg` livré) | Kafka + producteurs replay et OpenSky, Bronze et Silver en Delta, contrôles qualité | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays |
 | **2 — Prédiction** | Gold, chargement Snowflake, modèle LightGBM, MLflow | Résultats PR-AUC publiés, y compris les limites |
 | **3 — Agent et vitrine** | Règles RPPA testées, agent LangGraph, API, serveur MCP, tableau de bord | Démo vidéo de 2 minutes, README final, page portfolio |
 | **Ensuite** | Portage Databricks, déploiement en nuage, mode live Montréal | Pipeline en ligne qui accumule ses propres données |
