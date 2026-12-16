@@ -7,6 +7,7 @@ license = { text = "MIT" }
 dependencies = [
     "pydantic>=2.6",
     "fastapi>=0.110",
+    "tzdata>=2024.1",  # fuseaux IANA pour zoneinfo sur les systèmes qui n'en ont pas (Windows)
 ]
 
 [project.optional-dependencies]
@@ -17,7 +18,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["quality", "synthetic", "ml", "api"]
+packages = ["quality", "synthetic", "ml", "api", "ingestion"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
