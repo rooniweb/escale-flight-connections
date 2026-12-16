@@ -93,7 +93,7 @@ Les tables Gold sont chargées dans **Snowflake** en ELT pour l'analytique et le
 
 ```sql
 -- Correspondances à risque, recalculées à chaque micro-lot
-CREATE OR REPLACE TEMPORARY TABLE SIFAC_TMP_CONNECTIONS_AT_RISK AS
+CREATE OR REPLACE TEMPORARY TABLE TMP_CONNECTIONS_AT_RISK AS
 SELECT
     c.pnr_id,
     c.inbound_flight_id,
@@ -173,7 +173,7 @@ escale-flight-connections/
 ├── streaming/                # jobs Spark : bronze, silver
 ├── batch/dags/               # DAG Airflow : BTS, gold, chargement Snowflake
 ├── quality/                  # contrats Pydantic, contrôles, quarantaine
-├── warehouse/                # SQL Snowflake (tables temporaires SIFAC_TMP_*)
+├── warehouse/                # SQL Snowflake (tables temporaires TMP_*)
 ├── ml/                       # features, entraînement, prédiction
 ├── agent/                    # règles RPPA, outils, graphe LangGraph, serveur MCP
 ├── api/                      # FastAPI

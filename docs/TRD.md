@@ -73,7 +73,7 @@ Légende : vert plein = livré ; gris pointillé = prévu.
 | Producteurs Kafka | `ingestion/` | opensky, schedules, metar, replay | Prévu |
 | Jobs Spark | `streaming/` | Bronze, Silver | Prévu |
 | DAG Airflow | `batch/dags/` | BTS, Gold, chargement Snowflake | Prévu |
-| SQL entrepôt | `warehouse/` | Tables temporaires `SIFAC_TMP_*` | Prévu |
+| SQL entrepôt | `warehouse/` | Tables temporaires `TMP_*` | Prévu |
 | Agent | `agent/` | Règles RPPA, outils, graphe LangGraph, serveur MCP | Prévu |
 | Tableau de bord | `dashboard/` | Streamlit + pydeck | Prévu |
 | Observabilité | `observability/` | Métriques pipeline, Phoenix | Prévu |
