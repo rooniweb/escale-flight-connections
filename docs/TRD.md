@@ -11,55 +11,9 @@ Document d'exigences techniques. Produit : [`PRD.md`](PRD.md). Vocabulaire : [`C
 
 L'architecture cible est celle du [README](../README.md#2-architecture). Le jalon 0 en livre le cœur métier — contrats, MCT, modèle de référence, API — alimenté par un scénario synthétique au lieu du lac de données (ADR 0001). Le jalon 1 a commencé par le chargeur BTS (`ingestion/bts.py`, ADR 0003) et l'enveloppe commune des messages (`ingestion/envelope.py`, ADR 0004), pas encore branchés sur Kafka ni sur l'API.
 
-```mermaid
-flowchart LR
-  classDef livre fill:#d8f0df,stroke:#2f7d4a,color:#13361f
-  classDef prevu fill:#eef1f4,stroke:#8a96a3,color:#3a4652,stroke-dasharray: 4 3
+![Architecture d'Escale](schema-architecture.svg)
 
-  subgraph Sources
-    A1[OpenSky<br/>vols temps réel]:::prevu
-    A2[AeroDataBox<br/>horaires prévus]:::prevu
-    A3[aviationweather.gov<br/>METAR]:::prevu
-    A4[BTS On-Time<br/>historique US]:::prevu
-    A5[synthetic/<br/>journée de hub fictive<br/>+ passagers]:::livre
-  end
-
-  subgraph Ingestion
-    K[(Kafka<br/>topics *.raw)]:::prevu
-  end
-
-  subgraph Lac["Delta Lake"]
-    B[Bronze]:::prevu
-    S[Silver]:::prevu
-    G[Gold]:::prevu
-  end
-
-  subgraph Noyau["Noyau de domaine (Python pur)"]
-    QC[quality/contracts.py<br/>contrats Pydantic]:::livre
-    CX[ml/connections.py<br/>MCT, marge, cible]:::livre
-    BL[ml/baseline.py<br/>modèle de référence]:::livre
-  end
-
-  subgraph Services
-    LG[LightGBM + MLflow]:::prevu
-    RG[Moteur de règles RPPA]:::prevu
-    AG[Agent LangGraph]:::prevu
-    API[api/main.py<br/>FastAPI]:::livre
-    MCP[Serveur MCP]:::prevu
-    D[Tableau de bord]:::prevu
-  end
-
-  A1 & A2 & A3 & A4 --> K --> B --> S --> G
-  QC -. contrat d'entrée .-> S
-  A5 --> QC --> CX --> BL --> API
-  G -.-> CX
-  G --> LG --> AG
-  RG --> AG --> API
-  AG --> MCP
-  API --> D
-```
-
-Légende : vert plein = livré ; gris pointillé = prévu.
+Légende : traits pleins = livré ; pointillés = prévu. Le schéma montre le jalon 0 ; les briques livrées du jalon 1 (chargeur BTS, enveloppe des messages) n'y figurent pas encore, car elles ne sont branchées ni sur Kafka ni sur l'API. Détail par composant : §2. Schéma modifiable : [`schema-architecture.excalidraw`](schema-architecture.excalidraw), à ouvrir sur [excalidraw.com](https://excalidraw.com).
 
 ## 2. Composants
 
