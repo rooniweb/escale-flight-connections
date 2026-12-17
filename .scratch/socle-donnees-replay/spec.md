@@ -1,6 +1,6 @@
 # Spec — Jalon 1 : socle données (replay BTS)
 
-Exigences : PRD M7, S5. Architecture : README §2–§4, TRD §3.2.
+Exigences : PRD M7, S5. Architecture : README §2–§4, TRD §3.2–§3.4.
 
 ## But
 

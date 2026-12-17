@@ -10,7 +10,7 @@ Projet personnel de démonstration. Vols et météo : **données publiques réel
 
 ## État d'avancement
 
-Projet **en cours**. Ce README décrit l'architecture **cible** ; le **jalon 0 — noyau de domaine** est livré (ADR [0001](docs/adr/0001-noyau-de-domaine-avant-infrastructure.md)) et le **jalon 1 — socle données** a commencé par le chargeur BTS (ADR [0003](docs/adr/0003-chargeur-bts-fuseaux-injectables-heures-reelles.md)) :
+Projet **en cours**. Ce README décrit l'architecture **cible** ; le **jalon 0 — noyau de domaine** est livré (ADR [0001](docs/adr/0001-noyau-de-domaine-avant-infrastructure.md)) et le **jalon 1 — socle données** a commencé par le chargeur BTS (ADR [0003](docs/adr/0003-chargeur-bts-fuseaux-injectables-heures-reelles.md)) et l'enveloppe commune des messages (ADR [0004](docs/adr/0004-enveloppe-event-id-sha256-json-canonique.md)) :
 
 | Livré (code + tests) | Prévu |
 |---|---|
@@ -20,6 +20,7 @@ Projet **en cours**. Ce README décrit l'architecture **cible** ; le **jalon 0 �
 | API FastAPI sur un scénario **synthétique** (`api/`) | Agent de réacheminement, règles RPPA, serveur MCP |
 | Générateur de journée de hub fictive (`synthetic/`) | Tableau de bord, observabilité |
 | Conversion d'une journée BTS On-Time en `FlightLeg` UTC + heures réelles, quarantaine avec motif (`ingestion/bts.py`) | Référentiel des fuseaux et des aéroports américains |
+| Enveloppe commune des messages : `event_id` SHA-256 du contenu métier, identique d'un replay à l'autre (`ingestion/envelope.py`) | Événements de replay (heures estimées sans fuite), publication Kafka ×20, `MERGE` Silver sur `event_id` |
 
 Les **vols servis par l'API sont encore fictifs** (transporteur fictif `XX`) : le chargeur BTS est testé sur un échantillon **inventé** au format BTS et n'a pas encore été exécuté sur un vrai fichier BTS. Les valeurs de MCT sont des hypothèses de démonstration (ADR [0002](docs/adr/0002-mct-table-injectable-valeurs-de-demo.md)). Aucune performance de modèle n'est revendiquée à ce stade.
 
@@ -47,6 +48,17 @@ result = read_bts_csv("bts.csv", timezones={"ATL": "America/New_York", "ORD": "A
                       day=date(2024, 1, 15))
 result.flights     # BtsFlight : leg (FlightLeg, horaires prévus en UTC) + heures réelles
 result.quarantine  # lignes rejetées : numéro de ligne, motif, contenu brut
+```
+
+Enveloppe commune d'un message (avant publication Kafka, prévue) :
+
+```python
+from datetime import datetime, timezone
+from ingestion.envelope import build_envelope
+
+message = build_envelope(result.flights[0].leg, source="bts", schema_version=1,
+                         ingested_at=datetime.now(timezone.utc))
+message.event_id  # SHA-256 du contenu métier : identique d'un replay à l'autre
 ```
 
 ---
@@ -90,7 +102,7 @@ result.quarantine  # lignes rejetées : numéro de ligne, motif, contenu brut
 | `replay.flights.raw` | `replay_producer` | `carrier + flight + date` | accéléré |
 | `pax.itineraries.raw` | `synthetic_pax` | `pnr_id` | à la génération |
 
-Chaque message porte une enveloppe commune : `event_id` (hash SHA-256 du contenu métier), `source`, `ingested_at`, `schema_version`.
+Chaque message porte une enveloppe commune : `event_id` (hash SHA-256 du contenu métier en JSON canonique), `source`, `ingested_at`, `schema_version`. L'enveloppe est livrée (`ingestion/envelope.py`, ADR [0004](docs/adr/0004-enveloppe-event-id-sha256-json-canonique.md)) ; les topics et producteurs sont prévus.
 
 ### 3.2 Couches du lac (Delta Lake)
 
@@ -181,7 +193,7 @@ Les outils sont exposés via **FastAPI** et un **serveur MCP**, utilisables par 
 ```
 escale-flight-connections/
 ├── docker-compose.yml        # Kafka, MinIO, Spark, Airflow, MLflow, API, dashboard
-├── ingestion/                # chargeur BTS ; producteurs Kafka (opensky, schedules, metar, replay)
+├── ingestion/                # chargeur BTS, enveloppe des messages ; producteurs Kafka (opensky, schedules, metar, replay)
 ├── synthetic/                # générateur de passagers et d'itinéraires
 ├── streaming/                # jobs Spark : bronze, silver
 ├── batch/dags/               # DAG Airflow : BTS, gold, chargement Snowflake
@@ -197,7 +209,7 @@ escale-flight-connections/
 └── .scratch/                 # tickets (suivi local en markdown)
 ```
 
-Présents aujourd'hui : `quality/`, `synthetic/`, `ml/`, `api/`, `ingestion/` (chargeur BTS seulement), `tests/`, `docs/`, `.scratch/`. Les autres dossiers sont prévus.
+Présents aujourd'hui : `quality/`, `synthetic/`, `ml/`, `api/`, `ingestion/` (chargeur BTS et enveloppe des messages seulement), `tests/`, `docs/`, `.scratch/`. Les autres dossiers sont prévus.
 
 ---
 
@@ -206,7 +218,7 @@ Présents aujourd'hui : `quality/`, `synthetic/`, `ml/`, `api/`, `ingestion/` (c
 | Semaine | Livrable | Critère de fin |
 |---|---|---|
 | **0 — Noyau de domaine** (livré) | Contrats, MCT, modèle de référence, API sur scénario synthétique | Tests verts en CI |
-| **1 — Socle données** (en cours : chargeur BTS → `FlightLeg` livré) | Kafka + producteurs replay et OpenSky, Bronze et Silver en Delta, contrôles qualité | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays |
+| **1 — Socle données** (en cours : chargeur BTS → `FlightLeg` et enveloppe des messages livrés) | Kafka + producteurs replay et OpenSky, Bronze et Silver en Delta, contrôles qualité | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays |
 | **2 — Prédiction** | Gold, chargement Snowflake, modèle LightGBM, MLflow | Résultats PR-AUC publiés, y compris les limites |
 | **3 — Agent et vitrine** | Règles RPPA testées, agent LangGraph, API, serveur MCP, tableau de bord | Démo vidéo de 2 minutes, README final, page portfolio |
 | **Ensuite** | Portage Databricks, déploiement en nuage, mode live Montréal | Pipeline en ligne qui accumule ses propres données |

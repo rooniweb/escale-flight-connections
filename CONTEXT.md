@@ -22,6 +22,7 @@ Glossaire du domaine. Les noms de code (tables, champs, fonctions) suivent ces t
 | **Risque de correspondance manquée** | `RiskAssessment`, `probability_missed`, `level` | Probabilité estimée qu'une correspondance soit manquée, et son niveau (`faible`, `moyen`, `eleve`). |
 | **Réacheminement** | `find_alternatives` (prévu) | Recherche d'un vol de remplacement vers la même destination finale, MCT respecté. |
 | **Proposition** | (prévu) | Réacheminement retenu + message au passager + droits calculés par règles déterministes. |
+| **Enveloppe** | `Envelope`, `event_id` | Métadonnées communes à tout message Kafka : `event_id` (SHA-256 du contenu métier en JSON canonique, identique d'un replay à l'autre), `source`, `ingested_at`, `schema_version`. `event_id` identifie un message, pas un vol. |
 | **Origine des données** | `data_origin` | `synthetic`, `bts` ou `opensky`. Toute réponse de l'API la porte. |
 
 ## Termes à éviter

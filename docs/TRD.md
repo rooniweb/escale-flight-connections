@@ -2,14 +2,14 @@
 
 Document d'exigences techniques. Produit : [`PRD.md`](PRD.md). Vocabulaire : [`CONTEXT.md`](../CONTEXT.md). Décisions : [`docs/adr/`](adr/).
 
-- Version : 0.2 — 2026-12-16
+- Version : 0.3 — 2026-12-17
 - Chaque section distingue ce qui est **livré** (code et tests dans ce dépôt) de ce qui est **prévu** (conception, pas encore de code).
 
 ---
 
 ## 1. Vue d'ensemble
 
-L'architecture cible est celle du [README](../README.md#2-architecture). Le jalon 0 en livre le cœur métier — contrats, MCT, modèle de référence, API — alimenté par un scénario synthétique au lieu du lac de données (ADR 0001). Le jalon 1 a commencé par le chargeur BTS (`ingestion/bts.py`, ADR 0003), pas encore branché sur Kafka ni sur l'API.
+L'architecture cible est celle du [README](../README.md#2-architecture). Le jalon 0 en livre le cœur métier — contrats, MCT, modèle de référence, API — alimenté par un scénario synthétique au lieu du lac de données (ADR 0001). Le jalon 1 a commencé par le chargeur BTS (`ingestion/bts.py`, ADR 0003) et l'enveloppe commune des messages (`ingestion/envelope.py`, ADR 0004), pas encore branchés sur Kafka ni sur l'API.
 
 ```mermaid
 flowchart LR
@@ -71,6 +71,7 @@ Légende : vert plein = livré ; gris pointillé = prévu.
 | Générateur synthétique | `synthetic/` | Journée de hub en vagues, retards en mélange, passagers sans données personnelles, scénario figé à `as_of` | Livré |
 | API | `api/main.py` | Endpoints §6, fabrique `create_app(scenario)` | Livré |
 | Chargeur BTS | `ingestion/bts.py` | Journée BTS On-Time → `FlightLeg` UTC + heures réelles (`BtsFlight`) ; lignes invalides en quarantaine avec motif | Livré (testé sur échantillon inventé ; pas encore exécuté sur un vrai fichier BTS) |
+| Enveloppe des messages | `ingestion/envelope.py` | `Envelope`, `build_envelope` : `event_id` SHA-256 du contenu métier en JSON canonique, `source`, `ingested_at`, `schema_version` ; refus d'un `event_id` qui ne correspond pas au contenu | Livré (pas encore utilisée par un producteur) |
 | Producteurs Kafka | `ingestion/` | opensky, schedules, metar, replay | Prévu |
 | Jobs Spark | `streaming/` | Bronze, Silver | Prévu |
 | DAG Airflow | `batch/dags/` | BTS, Gold, chargement Snowflake | Prévu |
@@ -109,9 +110,18 @@ Déterminisme : même graine → même scénario → mêmes réponses API.
 - Un nom de fuseau IANA inconnu dans le référentiel lève `ValueError` (erreur de configuration, pas de ligne).
 - Les colonnes suivent la table « Reporting Carrier On-Time Performance (1987-present) » ; à vérifier sur un vrai fichier téléchargé avant le premier replay.
 
-### 3.3 Cible (prévu)
+### 3.3 Jalon 1 — enveloppe commune des messages (livré, ADR 0004)
 
-Conforme au README §3 : topics Kafka `*.raw` avec enveloppe commune (`event_id` SHA-256 du contenu métier, `source`, `ingested_at`, `schema_version`) ; Bronze append-only partitionné par `source / date` ; Silver validé par les contrats de `quality/contracts.py`, dédoublonné par `event_id`, `MERGE` idempotent, UTC ; Gold `fact_flight_leg`, `fact_connection`, `fact_connection_risk`, `dim_airport`, `dim_carrier`, `pipeline_health`.
+`ingestion.envelope.build_envelope(payload, source=…, schema_version=…, ingested_at=…)` renvoie une `Envelope` (Pydantic, figée) dont le `payload` est stocké sous sa forme JSON native.
+
+- `event_id` = SHA-256 hexadécimal de `canonical_json(payload)` : clés triées, séparateurs `,` et `:` sans espace, UTF-8, `NaN` refusé ; heures UTC en ISO 8601 terminé par `Z` (format JSON de Pydantic), dates `AAAA-MM-JJ`.
+- `source`, `ingested_at` et `schema_version` n'entrent pas dans l'empreinte : deux replays de la même journée donnent les mêmes `event_id`.
+- Refus : heure sans fuseau ou hors UTC, type non sérialisable, clé non textuelle (`ValueError` / `TypeError`) ; à la validation d'une `Envelope`, `event_id` qui ne correspond pas au `payload`, `ingested_at` hors UTC, `schema_version` < 1, `source` hors `[a-z][a-z0-9_]*`.
+- Le `payload` accepte un dictionnaire ou un modèle Pydantic (ex. `FlightLeg`) ; un `FlightLeg` et sa forme `model_dump(mode="json")` ont le même `event_id`.
+
+### 3.4 Cible (prévu)
+
+Conforme au README §3 : topics Kafka `*.raw` avec enveloppe commune (`event_id` SHA-256 du contenu métier, `source`, `ingested_at`, `schema_version` — livrée, §3.3) ; Bronze append-only partitionné par `source / date` ; Silver validé par les contrats de `quality/contracts.py`, dédoublonné par `event_id`, `MERGE` idempotent, UTC ; Gold `fact_flight_leg`, `fact_connection`, `fact_connection_risk`, `dim_airport`, `dim_carrier`, `pipeline_health`.
 
 Point d'intégration : les jobs Silver/Gold appellent les fonctions du noyau (contrats, `min_connect_minutes`, `slack_minutes`) au lieu de les réimplémenter en SQL, pour qu'une règle n'existe qu'à un endroit.
 
@@ -194,8 +204,8 @@ Lancement : `uvicorn api.main:app --reload` ; documentation OpenAPI sur `/docs`.
 
 ## 9. Tests
 
-- **Livré** : `pytest` — 62 tests unitaires et d'API (`tests/`) : contrats, MCT, cible, modèle de référence, générateur, endpoints, chargeur BTS (conversion UTC, heure d'été, vols de nuit, heures réelles, quarantaine). Intégration continue GitHub Actions (`.github/workflows/tests.yml`) sur Python 3.11 et 3.13.
-- **Prévu** : tests d'idempotence (deux replays → zéro doublon) ; tests de contrat sur messages Kafka réels échantillonnés ; tests de non-régression du modèle (seuil minimal relatif à la référence) ; un test par montant RPPA ; tests de l'agent sur des cas figés.
+- **Livré** : `pytest` — 76 tests unitaires et d'API (`tests/`) : contrats, MCT, cible, modèle de référence, générateur, endpoints, chargeur BTS (conversion UTC, heure d'été, vols de nuit, heures réelles, quarantaine), enveloppe des messages (`event_id` déterministe, refus d'un contenu altéré). Intégration continue GitHub Actions (`.github/workflows/tests.yml`) sur Python 3.11 et 3.13.
+- **Prévu** : tests d'idempotence de bout en bout en Silver (deux replays → zéro doublon ; l'égalité des `event_id` entre deux chargements n'est testée, pour l'instant, qu'au niveau de l'enveloppe) ; tests de contrat sur messages Kafka réels échantillonnés ; tests de non-régression du modèle (seuil minimal relatif à la référence) ; un test par montant RPPA ; tests de l'agent sur des cas figés.
 
 ## 10. Déploiement
 

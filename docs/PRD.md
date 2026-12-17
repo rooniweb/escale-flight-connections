@@ -2,8 +2,8 @@
 
 Document d'exigences produit. Vocabulaire : [`CONTEXT.md`](../CONTEXT.md). Architecture : [`TRD.md`](TRD.md).
 
-- Version : 0.2 — 2026-12-16
-- Statut du projet : **en cours**. Le jalon 0 est livré ; le jalon 1 a commencé (chargeur BTS, voir §9). Tout le reste de ce document décrit le produit **visé**.
+- Version : 0.3 — 2026-12-17
+- Statut du projet : **en cours**. Le jalon 0 est livré ; le jalon 1 a commencé (chargeur BTS, enveloppe des messages, voir §9). Tout le reste de ce document décrit le produit **visé**.
 - Nature : projet personnel de démonstration. Passagers entièrement synthétiques, aucune donnée de compagnie aérienne.
 
 ---
@@ -79,7 +79,7 @@ Statut : **Livré** (testé), **En cours** (en partie livré) ou **Prévu**.
 | M4 | Score de risque par correspondance, avec niveau et raisons lisibles | Livré (modèle de référence heuristique) |
 | M5 | API : liste des correspondances à risque filtrable par aéroport et niveau ; détail par `pnr_id` ; évaluation ponctuelle | Livré (scénario synthétique en mémoire) |
 | M6 | Chaque réponse indique l'origine des données et la version du modèle | Livré |
-| M7 | Replay d'une journée BTS de bout en bout dans Kafka → Bronze → Silver, idempotent (zéro doublon après deux replays) | En cours (conversion BTS → `FlightLeg` livrée ; Kafka, Bronze, Silver prévus) |
+| M7 | Replay d'une journée BTS de bout en bout dans Kafka → Bronze → Silver, idempotent (zéro doublon après deux replays) | En cours (conversion BTS → `FlightLeg` et enveloppe des messages à `event_id` déterministe livrées ; Kafka, Bronze, Silver prévus) |
 | M8 | Modèle LightGBM entraîné et évalué sur découpage temporel, comparé au modèle de référence, résultats publiés avec leurs limites | Prévu |
 | M9 | Moteur de règles RPPA déterministe, chaque montant figé par un test | Prévu |
 | M10 | Recherche de réacheminement : même destination finale, MCT respecté | Prévu |
@@ -128,6 +128,13 @@ Statut : **Livré** (testé), **En cours** (en partie livré) ou **Prévu**.
 - Heures réelles = heures prévues + retard ; un vol annulé n'a pas d'heure réelle, un vol dérouté n'a pas d'heure réelle d'arrivée.
 - Une ligne invalide (champ manquant, heure ou date illisible, aéroport sans fuseau, contrat `FlightLeg` non respecté, arrivée réelle avant le départ réel, doublon) part en quarantaine avec son numéro de ligne et son motif, sans interrompre le chargement.
 
+### Jalon 1 — enveloppe des messages (livré — vérifié par `pytest`)
+
+- `event_id` est le SHA-256 du contenu métier en JSON canonique : il ne dépend ni de l'ordre des clés, ni de `ingested_at`, ni de `source` ; tout changement du contenu le change.
+- Une heure sans fuseau ou hors UTC dans le contenu, ou une valeur non sérialisable, est refusée.
+- Un message dont l'`event_id` ne correspond pas au contenu est rejeté ; un message survit à un aller-retour JSON sans changer d'`event_id`.
+- Deux chargements de la même journée BTS (échantillon inventé) donnent les mêmes `event_id`.
+
 ### Jalons suivants (prévus)
 
 - **Socle données** : une journée BTS rejouée de bout en bout ; deux replays successifs ne créent aucun doublon en Silver ; chaque exécution écrit une ligne dans `pipeline_metadata`.
@@ -156,7 +163,7 @@ Définies ici ; **aucune valeur n'est revendiquée** tant qu'elle n'a pas été 
 | Jalon | Contenu | Critère de fin | Statut |
 |---|---|---|---|
 | **0 — Noyau de domaine** | Contrats, MCT, marge, cible, modèle de référence, API sur scénario synthétique, générateur de journée fictive | Tests verts, ADR 0001 et 0002 | **Livré** (2026-12-08) |
-| **1 — Socle données** | Kafka, producteurs replay et OpenSky, Bronze et Silver Delta, contrôles qualité, quarantaine | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays | **En cours** (chargeur BTS livré le 2026-12-16) |
+| **1 — Socle données** | Kafka, producteurs replay et OpenSky, Bronze et Silver Delta, contrôles qualité, quarantaine | Une journée BTS rejouée de bout en bout, zéro doublon après deux replays | **En cours** (chargeur BTS livré le 2026-12-16, enveloppe des messages le 2026-12-17) |
 | **2 — Prédiction** | Gold, chargement Snowflake, features, LightGBM, MLflow, évaluation temporelle | PR-AUC publiée avec ses limites, comparaison au modèle de référence | Prévu |
 | **3 — Agent et vitrine** | Règles RPPA testées, réacheminement, agent LangGraph, serveur MCP, tableau de bord | Démonstration bout en bout sur un cas passager | Prévu |
 | **Ensuite** | Mode live, portage Databricks, déploiement en nuage | Pipeline en ligne qui accumule ses propres données | Prévu |
